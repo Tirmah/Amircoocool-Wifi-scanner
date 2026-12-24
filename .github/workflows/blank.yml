@@ -1,0 +1,77 @@
+
+name: Amirhossein WiFi Scanner
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Extract project ZIP
+        run: |
+          ZIP_FILE="$GITHUB_WORKSPACE/Amirhossein_WiFi_Scanner_Cloud_Build.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Project ZIP not found!"
+            ls -la
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/project"
+          unzip -o "$ZIP_FILE" -d "$RUNNER_TEMP/project"
+
+      - name: Locate project
+        run: |
+          SETTINGS=$(find "$RUNNER_TEMP/project" -name settings.gradle -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build APK
+        run: |
+          gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          mkdir -p output
+          cp "$APK" output/Amirhossein-WiFi-Scanner.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Amirhossein-WiFi-Scanner-APK
+          path: output/Amirhossein-WiFi-Scanner.apk
+          if-no-files-found: error
+          retention-days: 30
